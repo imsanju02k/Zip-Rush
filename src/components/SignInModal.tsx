@@ -103,7 +103,7 @@ export const SignInModal: React.FC<SignInModalProps> = ({
           </h2>
           <p className="mt-1.5 text-sm text-slate-400 leading-relaxed">
             {reason === 'gate20'
-              ? 'You cleared 20 guest levels! Sign in with Google or your phone number to save your exact progress and unlock Levels 21 – 100,000.'
+              ? 'You cleared Level 20! Sign in with Google or your phone number to save your progress and continue playing.'
               : 'Save your exact level across devices, keep your daily streak, and rank on the global leaderboard.'}
           </p>
         </div>
@@ -144,7 +144,7 @@ export const SignInModal: React.FC<SignInModalProps> = ({
                 onClick={onClose}
                 className="w-full min-h-[42px] rounded-xl bg-white/[0.06] hover:bg-white/[0.11] text-slate-300 text-xs font-medium transition cursor-pointer"
               >
-                Continue as Guest (Levels 1 – 20)
+                Continue as Guest
               </button>
             )}
           </div>

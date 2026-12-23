@@ -106,10 +106,8 @@ export const LevelsView: React.FC<LevelsViewProps> = ({
           <h1 className="text-2xl sm:text-3xl font-bold font-display text-white">
             Level Explorer
           </h1>
-          <p className="mt-1 text-sm text-slate-400 tabular-nums">
-            {isSignedIn
-              ? `100,000 levels · Unlocked: 1 – ${progress.highestLevel.toLocaleString()} of ${TOTAL_LEVELS.toLocaleString()}`
-              : `Guest access: Levels 1 – ${guestMaxLevel} · Sign in to unlock 21 – ${TOTAL_LEVELS.toLocaleString()}`}
+          <p className="mt-1 text-sm text-slate-400">
+            Complete each level in order to unlock the next
           </p>
         </div>
 
@@ -232,12 +230,12 @@ export const LevelsView: React.FC<LevelsViewProps> = ({
         {levelNumbers.map((num) => {
           const rec = progress.completedLevels[String(num)];
           const isCompleted = Boolean(rec) || num < progress.highestLevel;
-          const isGuestLocked = !isSignedIn && num > guestMaxLevel;
           const isProgressLocked = num > progress.highestLevel;
-          const isLocked = isProgressLocked || isGuestLocked;
+          const isGuestUnlockedGate = !isSignedIn && num > guestMaxLevel && !isProgressLocked;
+          const isLocked = isProgressLocked;
           const isBoss = num > 1 && num % 10 === 0;
           const isHard = num > 1 && !isBoss && num % 5 === 0;
-          const isNext = num === progress.highestLevel && !isCompleted && !isGuestLocked;
+          const isNext = num === progress.highestLevel && !isCompleted;
           return (
             <button
               key={num}
@@ -247,7 +245,7 @@ export const LevelsView: React.FC<LevelsViewProps> = ({
                   showLockNotice(num);
                   return;
                 }
-                if (isGuestLocked) {
+                if (isGuestUnlockedGate) {
                   onRequireSignIn();
                   return;
                 }
@@ -258,8 +256,6 @@ export const LevelsView: React.FC<LevelsViewProps> = ({
               title={
                 isProgressLocked
                   ? `Locked · Complete Level ${progress.highestLevel.toLocaleString()} first`
-                  : isGuestLocked
-                  ? 'Sign in with Google or Phone to unlock Levels 21+'
                   : isBoss
                   ? `Boss Level ${num.toLocaleString()}`
                   : isHard

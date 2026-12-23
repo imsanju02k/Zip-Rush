@@ -100,6 +100,15 @@ export default function App() {
   const signInModalRef = useRef(signInModal);
   signInModalRef.current = signInModal;
   const pendingAdvanceRef = useRef<number | null>(null);
+  const autoSignInTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (autoSignInTimerRef.current !== null) {
+        window.clearTimeout(autoSignInTimerRef.current);
+      }
+    };
+  }, []);
 
   const [isDailyMode, setIsDailyMode] = useState(false);
   const [levelNum, setLevelNum] = useState<number>(() => {
@@ -460,6 +469,19 @@ export default function App() {
       isNewBest,
       label,
     });
+
+    if (!activeLevel.isDaily && activeLevel.id === GUEST_MAX_LEVEL && !auth.currentUser) {
+      pendingAdvanceRef.current = GUEST_MAX_LEVEL + 1;
+      if (autoSignInTimerRef.current !== null) {
+        window.clearTimeout(autoSignInTimerRef.current);
+      }
+      autoSignInTimerRef.current = window.setTimeout(() => {
+        autoSignInTimerRef.current = null;
+        if (!auth.currentUser) {
+          setSignInModal({ reason: 'gate20' });
+        }
+      }, 750);
+    }
   }, [activeLevel, challengeTarget, queueCloudSync]);
 
   const handleUseHint = useCallback(() => {
