@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#111319"/>
+  <defs>
+    <linearGradient id="zipGrad" x1="120" y1="110" x2="390" y2="405" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0A5BFF"/>
+      <stop offset="50%" stop-color="#6B47E6"/>
+      <stop offset="100%" stop-color="#C63AC0"/>
+    </linearGradient>
+  </defs>
+  <path d="M168 156H328C358 156 382 180 382 210C382 240 358 264 328 264H184C154 264 130 288 130 318C130 348 154 372 184 372H344" stroke="url(#zipGrad)" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="168" cy="156" r="24" fill="#F8FAFC"/>
+  <circle cx="256" cy="264" r="24" fill="#F8FAFC"/>
+  <circle cx="344" cy="372" r="24" fill="#F8FAFC"/>
+</svg>

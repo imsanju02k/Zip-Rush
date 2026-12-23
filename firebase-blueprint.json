@@ -1,0 +1,226 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private player progress, inventory, and compliance consent synced for the authenticated owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "avatarColor": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "currentLevel": {
+          "type": "integer",
+          "description": "1 to 25000"
+        },
+        "highestLevel": {
+          "type": "integer",
+          "description": "1 to 25000"
+        },
+        "totalScore": {
+          "type": "integer",
+          "description": "0 to 100000000"
+        },
+        "totalStars": {
+          "type": "integer",
+          "description": "0 to 75000"
+        },
+        "coins": {
+          "type": "integer",
+          "description": "0 to 10000000"
+        },
+        "hints": {
+          "type": "integer",
+          "description": "0 to 10000"
+        },
+        "streakCount": {
+          "type": "integer",
+          "description": "0 to 100000"
+        },
+        "bestStreak": {
+          "type": "integer",
+          "description": "0 to 100000"
+        },
+        "adFreeUnlocked": {
+          "type": "boolean"
+        },
+        "selectedTheme": {
+          "type": "string",
+          "maxLength": 24,
+          "enum": ["aurora", "berry", "citrus", "ocean", "sunset", "mint"]
+        },
+        "unlockedThemes": {
+          "type": "array",
+          "description": "Bounded list of unlocked theme IDs (max 10)"
+        },
+        "chestProgress": {
+          "type": "integer",
+          "description": "0 to 4"
+        },
+        "chestsOpened": {
+          "type": "integer",
+          "description": "0 to 100000"
+        },
+        "personalizedAdsConsent": {
+          "type": "boolean"
+        },
+        "privacyAccepted": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "avatarColor",
+        "currentLevel",
+        "highestLevel",
+        "totalScore",
+        "totalStars",
+        "coins",
+        "hints",
+        "streakCount",
+        "bestStreak",
+        "adFreeUnlocked",
+        "selectedTheme",
+        "unlockedThemes",
+        "chestProgress",
+        "chestsOpened",
+        "personalizedAdsConsent",
+        "privacyAccepted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII high-score record visible on the global Zip Rush leaderboard.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "avatarColor": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "totalScore": {
+          "type": "integer",
+          "description": "0 to 100000000"
+        },
+        "highestLevel": {
+          "type": "integer",
+          "description": "1 to 25000"
+        },
+        "totalStars": {
+          "type": "integer",
+          "description": "0 to 75000"
+        },
+        "bestStreak": {
+          "type": "integer",
+          "description": "0 to 100000"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "avatarColor",
+        "totalScore",
+        "highestLevel",
+        "totalStars",
+        "bestStreak",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SharedChallenge": {
+      "title": "SharedChallenge",
+      "description": "Immutable public challenge link snapshot allowing friends to beat a specific level time.",
+      "type": "object",
+      "properties": {
+        "creatorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "creatorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "levelNumber": {
+          "type": "integer",
+          "description": "0 for daily, 1 to 25000 for main progression"
+        },
+        "bestTimeMs": {
+          "type": "integer",
+          "description": "100 to 3600000"
+        },
+        "stars": {
+          "type": "integer",
+          "description": "1 to 3"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "creatorUid",
+        "creatorName",
+        "levelNumber",
+        "bestTimeMs",
+        "stars",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only private player profile and cloud save document."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public non-PII global leaderboard entries keyed by player UID."
+    },
+    "/sharedChallenges/{challengeId}": {
+      "schema": { "$ref": "#/entities/SharedChallenge" },
+      "description": "Immutable public friend challenge snapshots."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Zip Rush",
+  "description": "Connect numbered dots in order and fill every cell across 25,000+ handcrafted and procedurally generated Zip puzzles with streaks, global leaderboards, and instant sharing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

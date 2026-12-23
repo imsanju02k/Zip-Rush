@@ -1,0 +1,159 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: #0d0f15;
+    color: #f3f5f9;
+    overscroll-behavior-y: none;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes float-callout {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.75);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -8px) scale(1.08);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(-50%, -26px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -44px) scale(0.92);
+  }
+}
+
+@keyframes dot-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.24);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes board-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  22% {
+    transform: translateX(-5px);
+  }
+  50% {
+    transform: translateX(5px);
+  }
+  78% {
+    transform: translateX(-3px);
+  }
+}
+
+@keyframes target-ring {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.52);
+  }
+}
+
+@keyframes victory-pulse {
+  0% {
+    transform: scale(0.96);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.02);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes star-bounce {
+  0% {
+    transform: scale(0.2) rotate(-18deg);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(1.18) rotate(5deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.animate-float-callout {
+  animation: float-callout 880ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-dot-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dot-pop 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-board-shake {
+  animation: board-shake 220ms ease-out;
+}
+
+.animate-target-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: target-ring 1.3s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-victory-pulse {
+  animation: victory-pulse 280ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-star-bounce {
+  animation: star-bounce 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-callout,
+  .animate-dot-pop,
+  .animate-board-shake,
+  .animate-target-ring,
+  .animate-victory-pulse,
+  .animate-star-bounce {
+    animation: none !important;
+  }
+}

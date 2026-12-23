@@ -1,0 +1,291 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidHexColor(color) {
+      return color is string && color.size() == 7 && color.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function isValidThemeId(themeId) {
+      return themeId is string
+        && themeId.size() >= 1
+        && themeId.size() <= 24
+        && themeId in ['aurora', 'berry', 'citrus', 'ocean', 'sunset', 'mint'];
+    }
+
+    function isValidThemeList(themes) {
+      return themes is list
+        && themes.size() >= 1
+        && themes.size() <= 10
+        && themes[0] is string
+        && themes.hasOnly(['aurora', 'berry', 'citrus', 'ocean', 'sunset', 'mint']);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'avatarColor',
+          'currentLevel',
+          'highestLevel',
+          'totalScore',
+          'totalStars',
+          'coins',
+          'hints',
+          'streakCount',
+          'bestStreak',
+          'adFreeUnlocked',
+          'selectedTheme',
+          'unlockedThemes',
+          'chestProgress',
+          'chestsOpened',
+          'personalizedAdsConsent',
+          'privacyAccepted',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'avatarColor',
+          'currentLevel',
+          'highestLevel',
+          'totalScore',
+          'totalStars',
+          'coins',
+          'hints',
+          'streakCount',
+          'bestStreak',
+          'adFreeUnlocked',
+          'selectedTheme',
+          'unlockedThemes',
+          'chestProgress',
+          'chestsOpened',
+          'personalizedAdsConsent',
+          'privacyAccepted',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 32
+        && isValidHexColor(data.avatarColor)
+        && data.currentLevel is int && data.currentLevel >= 1 && data.currentLevel <= 25000
+        && data.highestLevel is int && data.highestLevel >= 1 && data.highestLevel <= 25000
+        && data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 100000000
+        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 75000
+        && data.coins is int && data.coins >= 0 && data.coins <= 10000000
+        && data.hints is int && data.hints >= 0 && data.hints <= 10000
+        && data.streakCount is int && data.streakCount >= 0 && data.streakCount <= 100000
+        && data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 100000
+        && data.adFreeUnlocked is bool
+        && isValidThemeId(data.selectedTheme)
+        && isValidThemeList(data.unlockedThemes)
+        && data.chestProgress is int && data.chestProgress >= 0 && data.chestProgress <= 4
+        && data.chestsOpened is int && data.chestsOpened >= 0 && data.chestsOpened <= 100000
+        && data.personalizedAdsConsent is bool
+        && data.privacyAccepted is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'avatarColor',
+          'totalScore',
+          'highestLevel',
+          'totalStars',
+          'bestStreak',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'avatarColor',
+          'totalScore',
+          'highestLevel',
+          'totalStars',
+          'bestStreak',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 32
+        && isValidHexColor(data.avatarColor)
+        && data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 100000000
+        && data.highestLevel is int && data.highestLevel >= 1 && data.highestLevel <= 25000
+        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 75000
+        && data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSharedChallenge(data) {
+      return data.keys().hasAll([
+          'creatorUid',
+          'creatorName',
+          'levelNumber',
+          'bestTimeMs',
+          'stars',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'creatorUid',
+          'creatorName',
+          'levelNumber',
+          'bestTimeMs',
+          'stars',
+          'createdAt'
+        ])
+        && data.creatorUid is string
+        && data.creatorUid.size() <= 128
+        && data.creatorUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.creatorUid == request.auth.uid
+        && data.creatorName is string
+        && data.creatorName.size() >= 1
+        && data.creatorName.size() <= 32
+        && data.levelNumber is int && data.levelNumber >= 0 && data.levelNumber <= 25000
+        && data.bestTimeMs is int && data.bestTimeMs >= 100 && data.bestTimeMs <= 3600000
+        && data.stars is int && data.stars >= 1 && data.stars <= 3
+        && data.createdAt is timestamp;
+    }
+
+    // Startup connectivity check endpoint
+    match /test/{docId} {
+      allow get: if isValidId(docId) && docId == 'connection';
+      allow list, write: if false;
+    }
+
+    // Private owner-only player profiles and cloud saves
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'avatarColor',
+            'currentLevel',
+            'highestLevel',
+            'totalScore',
+            'totalStars',
+            'coins',
+            'hints',
+            'streakCount',
+            'bestStreak',
+            'adFreeUnlocked',
+            'selectedTheme',
+            'unlockedThemes',
+            'chestProgress',
+            'chestsOpened',
+            'personalizedAdsConsent',
+            'privacyAccepted',
+            'updatedAt'
+          ])
+        );
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+    }
+
+    // Public non-PII global leaderboard (read-only for others, write-only by owner)
+    match /leaderboard/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if request.query.limit <= 50
+        && (
+          resource.data.totalScore >= 0
+          || resource.data.highestLevel >= 1
+          || resource.data.bestStreak >= 0
+        );
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'avatarColor',
+          'totalScore',
+          'highestLevel',
+          'totalStars',
+          'bestStreak',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+    }
+
+    // Immutable public friend challenge links (no PII)
+    match /sharedChallenges/{challengeId} {
+      allow get: if isValidId(challengeId);
+      allow list: if isSignedIn() && resource.data.creatorUid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(challengeId)
+        && isValidSharedChallenge(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser()
+        && isValidId(challengeId)
+        && existing().creatorUid == request.auth.uid;
+    }
+  }
+}
