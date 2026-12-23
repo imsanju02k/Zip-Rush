@@ -1,14 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Flame,
-  LogIn,
   RefreshCw,
   Share2,
   Star,
   Trophy,
   User as UserIcon,
 } from 'lucide-react';
-import type { User } from 'firebase/auth';
 import {
   fetchLeaderboard,
   fetchSharedChallenge,
@@ -21,19 +19,15 @@ import type {
 } from '../types/game';
 
 interface LeaderboardViewProps {
-  user: User | null;
   progress: PlayerProgress;
   isOnline: boolean;
-  onSignIn: () => void;
   onUpdateDisplayName: (name: string) => void;
   onLaunchChallenge: (levelNumber: number, targetTimeMs: number, creatorName: string) => void;
 }
 
 export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
-  user,
   progress,
   isOnline,
-  onSignIn,
   onUpdateDisplayName,
   onLaunchChallenge,
 }) => {
@@ -148,33 +142,22 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           </div>
         </div>
 
-        {user ? (
-          <form onSubmit={handleSaveName} className="flex items-center gap-2">
-            <input
-              type="text"
-              maxLength={32}
-              value={editingName}
-              onChange={(e) => setEditingName(e.target.value)}
-              placeholder="Display name"
-              className="min-h-[40px] w-40 px-3 rounded-xl bg-[#0f1219] border border-white/10 text-sm text-white focus:outline-none focus:border-indigo-400"
-            />
-            <button
-              type="submit"
-              className="min-h-[40px] px-4 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Save name
-            </button>
-          </form>
-        ) : (
+        <form onSubmit={handleSaveName} className="flex items-center gap-2">
+          <input
+            type="text"
+            maxLength={32}
+            value={editingName}
+            onChange={(e) => setEditingName(e.target.value)}
+            placeholder="Display name"
+            className="min-h-[40px] w-40 px-3 rounded-xl bg-[#0f1219] border border-white/10 text-sm text-white focus:outline-none focus:border-indigo-400"
+          />
           <button
-            type="button"
-            onClick={onSignIn}
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-sm font-semibold whitespace-nowrap shrink-0 transition cursor-pointer"
+            type="submit"
+            className="min-h-[40px] px-4 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <LogIn className="w-4 h-4" />
-            <span>Sign in to rank globally</span>
+            Save name
           </button>
-        )}
+        </form>
       </div>
 
       {/* Friend challenge code lookup */}
@@ -277,7 +260,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               Be the first on the global board
             </div>
             <div className="text-xs text-slate-400">
-              Sign in with Google and clear a level to lock in your #1 spot.
+              No leaderboard scores recorded yet.
             </div>
           </div>
         )}
@@ -285,13 +268,10 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           <div className="divide-y divide-white/[0.06]">
             {entries.map((entry, idx) => {
               const rank = idx + 1;
-              const isMe = user?.uid === entry.uid;
               return (
                 <div
                   key={entry.uid}
-                  className={`flex items-center justify-between gap-4 px-4 sm:px-5 py-3.5 ${
-                    isMe ? 'bg-indigo-500/10' : ''
-                  }`}
+                  className="flex items-center justify-between gap-4 px-4 sm:px-5 py-3.5"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
                     <span
@@ -319,7 +299,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                     </div>
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-white truncate">
-                        {entry.displayName} {isMe ? '(You)' : ''}
+                        {entry.displayName}
                       </div>
                       <div className="text-xs text-slate-400 tabular-nums flex items-center gap-2">
                         <span>Lvl {entry.highestLevel.toLocaleString()}</span>

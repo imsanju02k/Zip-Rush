@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   CalendarDays,
   ChevronDown,
@@ -17,15 +16,8 @@ import {
   Zap,
 } from 'lucide-react';
 import {
-  auth,
-  createSharedChallenge,
-  deleteCloudUserData,
   fetchLeaderboard,
   fetchSharedChallenge,
-  isVerifiedAuthUser,
-  loadCloudUserProfile,
-  signOutUser,
-  syncUserAndLeaderboard,
   testConnection,
 } from './lib/firebase';
 import {
@@ -51,7 +43,6 @@ import { LevelsView } from './components/LevelsView';
 import { LeaderboardView } from './components/LeaderboardView';
 import { ComplianceView } from './components/ComplianceView';
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { SignInModal } from './components/SignInModal';
 import type {
   AppTab,
   GridCoord,
@@ -67,8 +58,6 @@ interface ChallengeTarget {
   bestTimeMs: number;
   creatorName: string;
 }
-
-const GUEST_MAX_LEVEL = 20;
 
 const WIN_LABELS = [
   'Crisp Solve',
@@ -93,22 +82,6 @@ export default function App() {
   );
   const progressRef = useRef(progress);
   progressRef.current = progress;
-
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [signInModal, setSignInModal] = useState<{ reason: 'gate20' | 'manual' } | null>(null);
-  const signInModalRef = useRef(signInModal);
-  signInModalRef.current = signInModal;
-  const pendingAdvanceRef = useRef<number | null>(null);
-  const autoSignInTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (autoSignInTimerRef.current !== null) {
-        window.clearTimeout(autoSignInTimerRef.current);
-      }
-    };
-  }, []);
 
   const [isDailyMode, setIsDailyMode] = useState(false);
   const [levelNum, setLevelNum] = useState<number>(() => {
@@ -177,100 +150,10 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [timerRunning, victory]);
 
-  // Startup Firebase connectivity check + Auth listener
+  // Startup Firebase connectivity check
   useEffect(() => {
     testConnection();
-    const unsub = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
-      if (nextUser) {
-        try {
-          const cloud = await loadCloudUserProfile(nextUser.uid);
-          const localSnap = progressRef.current;
-          const fallbackName =
-            nextUser.displayName?.slice(0, 32) ||
-            (localSnap.displayName !== 'Player'
-              ? localSnap.displayName
-              : nextUser.phoneNumber
-              ? `Player ${nextUser.phoneNumber.slice(-4)}`
-              : 'Player');
-
-          if (cloud) {
-            const mergedCurrent = Math.max(
-              1,
-              Math.min(TOTAL_LEVELS, Math.max(localSnap.currentLevel, cloud.currentLevel ?? 1))
-            );
-            const mergedHighest = Math.max(
-              mergedCurrent,
-              Math.min(TOTAL_LEVELS, Math.max(localSnap.highestLevel, cloud.highestLevel ?? 1))
-            );
-            const merged: PlayerProgress = {
-              ...localSnap,
-              displayName: cloud.displayName || fallbackName,
-              avatarColor: cloud.avatarColor ?? localSnap.avatarColor,
-              currentLevel: mergedCurrent,
-              highestLevel: mergedHighest,
-              totalScore: Math.max(localSnap.totalScore, cloud.totalScore ?? 0),
-              totalStars: Math.max(localSnap.totalStars, cloud.totalStars ?? 0),
-              streakCount: Math.max(localSnap.streakCount, cloud.streakCount ?? 0),
-              bestStreak: Math.max(localSnap.bestStreak, cloud.bestStreak ?? 0),
-              selectedTheme: cloud.selectedTheme ?? localSnap.selectedTheme,
-            };
-            setProgress(merged);
-
-            const pendingTarget = pendingAdvanceRef.current;
-            pendingAdvanceRef.current = null;
-            if (pendingTarget && pendingTarget <= mergedHighest) {
-              setIsDailyMode(false);
-              setLevelNum(pendingTarget);
-              setActiveTab('play');
-              showToast(`Unlocked! Continuing from Level ${pendingTarget.toLocaleString()}.`);
-            } else if ((cloud.highestLevel ?? 1) > localSnap.highestLevel || (cloud.currentLevel ?? 1) > localSnap.currentLevel) {
-              const resumeLevel = Math.max(1, Math.min(mergedHighest, mergedCurrent));
-              setIsDailyMode(false);
-              setLevelNum(resumeLevel);
-              showToast(`Welcome back! Continuing from Level ${resumeLevel.toLocaleString()}.`);
-            } else if (
-              signInModalRef.current?.reason === 'gate20' &&
-              mergedHighest > GUEST_MAX_LEVEL
-            ) {
-              setIsDailyMode(false);
-              setLevelNum(GUEST_MAX_LEVEL + 1);
-              setActiveTab('play');
-            }
-
-            const localAhead =
-              localSnap.highestLevel > (cloud.highestLevel ?? 1) ||
-              localSnap.totalScore > (cloud.totalScore ?? 0) ||
-              localSnap.currentLevel > (cloud.currentLevel ?? 1);
-            if (localAhead && isVerifiedAuthUser(nextUser)) {
-              syncUserAndLeaderboard(nextUser.uid, merged).catch(() => {});
-            }
-          } else {
-            const next: PlayerProgress = {
-              ...localSnap,
-              displayName: fallbackName,
-            };
-            setProgress(next);
-            if (isVerifiedAuthUser(nextUser)) {
-              syncUserAndLeaderboard(nextUser.uid, next).catch(() => {});
-            }
-            const pendingTarget = pendingAdvanceRef.current;
-            pendingAdvanceRef.current = null;
-            if (pendingTarget && pendingTarget <= next.highestLevel) {
-              setIsDailyMode(false);
-              setLevelNum(pendingTarget);
-              setActiveTab('play');
-              showToast(`Signed in! Continuing from Level ${pendingTarget.toLocaleString()}.`);
-            }
-          }
-        } catch (err) {
-          console.warn('Cloud profile sync skipped:', err);
-        }
-      }
-    });
-    return () => unsub();
-  }, [showToast]);
+  }, []);
 
   // Load URL parameters (?level=, ?mode=daily, ?challenge=) with strict sequential unlock guard
   useEffect(() => {
@@ -286,11 +169,6 @@ export default function App() {
             showToast(
               `Level ${ch.levelNumber.toLocaleString()} is locked. Complete Level ${progressRef.current.highestLevel.toLocaleString()} first.`
             );
-            return;
-          }
-          if (ch.levelNumber > GUEST_MAX_LEVEL && !auth.currentUser) {
-            pendingAdvanceRef.current = ch.levelNumber;
-            setSignInModal({ reason: 'gate20' });
             return;
           }
           setChallengeTarget({
@@ -317,9 +195,6 @@ export default function App() {
           showToast(
             `Level ${parsed.toLocaleString()} is locked. Complete Level ${progressRef.current.highestLevel.toLocaleString()} first.`
           );
-        } else if (parsed > GUEST_MAX_LEVEL && !auth.currentUser) {
-          pendingAdvanceRef.current = parsed;
-          setSignInModal({ reason: 'gate20' });
         } else {
           setIsDailyMode(false);
           setLevelNum(parsed);
@@ -331,17 +206,11 @@ export default function App() {
 
   // Fetch compact Top 5 snapshot for desktop side rail
   useEffect(() => {
-    if (!authReady || !isOnline) return;
+    if (!isOnline) return;
     fetchLeaderboard('totalScore', 5)
       .then((list) => setTopPlayers(list))
       .catch(() => {});
-  }, [authReady, isOnline, victory?.levelId]);
-
-  const queueCloudSync = useCallback((nextProgress: PlayerProgress) => {
-    const current = auth.currentUser;
-    if (!current || !isVerifiedAuthUser(current)) return;
-    syncUserAndLeaderboard(current.uid, nextProgress).catch(() => {});
-  }, []);
+  }, [isOnline, victory?.levelId]);
 
   const handleFirstMove = useCallback(() => {
     if (!timerRunning) setTimerRunning(true);
@@ -439,7 +308,6 @@ export default function App() {
     };
 
     setProgress(nextProgress);
-    queueCloudSync(nextProgress);
 
     if (prev.soundEnabled) soundEngine.playVictory();
     triggerHaptic(prev.hapticsEnabled, [18, 25, 18, 30, 40]);
@@ -469,20 +337,7 @@ export default function App() {
       isNewBest,
       label,
     });
-
-    if (!activeLevel.isDaily && activeLevel.id === GUEST_MAX_LEVEL && !auth.currentUser) {
-      pendingAdvanceRef.current = GUEST_MAX_LEVEL + 1;
-      if (autoSignInTimerRef.current !== null) {
-        window.clearTimeout(autoSignInTimerRef.current);
-      }
-      autoSignInTimerRef.current = window.setTimeout(() => {
-        autoSignInTimerRef.current = null;
-        if (!auth.currentUser) {
-          setSignInModal({ reason: 'gate20' });
-        }
-      }, 750);
-    }
-  }, [activeLevel, challengeTarget, queueCloudSync]);
+  }, [activeLevel, challengeTarget]);
 
   const handleUseHint = useCallback(() => {
     if (victory) return;
@@ -569,43 +424,16 @@ export default function App() {
 
   const handleShareChallenge = useCallback(async (): Promise<string> => {
     const targetLevel = victory?.isDaily ? 0 : victory?.levelId ?? activeLevel.id;
-    const timeToShare = victory?.timeMs ?? Math.max(1000, elapsedMs);
-    const starsToShare = victory?.stars ?? 3;
-    if (isVerifiedAuthUser(auth.currentUser) && auth.currentUser?.uid && isOnline) {
-      try {
-        const id = await createSharedChallenge(
-          auth.currentUser.uid,
-          progress.displayName,
-          targetLevel,
-          timeToShare,
-          starsToShare
-        );
-        return buildChallengeUrl(targetLevel, id);
-      } catch {
-        // fall through to direct level URL
-      }
-    }
     return buildChallengeUrl(targetLevel);
-  }, [victory, activeLevel.id, elapsedMs, isOnline, progress.displayName]);
+  }, [victory, activeLevel.id]);
 
-  const handleOpenSignIn = useCallback((reason: 'gate20' | 'manual' = 'manual') => {
-    setSignInModal({ reason });
+  const handleSelectTheme = useCallback((theme: RibbonTheme) => {
+    setProgress((prev) => ({
+      ...prev,
+      selectedTheme: theme.id,
+      unlockedThemes: Array.from(new Set([...prev.unlockedThemes, theme.id])),
+    }));
   }, []);
-
-  const handleSelectTheme = useCallback(
-    (theme: RibbonTheme) => {
-      setProgress((prev) => {
-        const next: PlayerProgress = {
-          ...prev,
-          selectedTheme: theme.id,
-          unlockedThemes: Array.from(new Set([...prev.unlockedThemes, theme.id])),
-        };
-        queueCloudSync(next);
-        return next;
-      });
-    },
-    [queueCloudSync]
-  );
 
   const todayStr = getTodayDateString();
   const dailyDone = progress.completedDailyDates.includes(todayStr);
@@ -619,9 +447,6 @@ export default function App() {
       <AppHeader
         activeTab={activeTab}
         onSelectTab={setActiveTab}
-        user={user}
-        onSignIn={() => handleOpenSignIn('manual')}
-        onSignOut={() => signOutUser().then(() => showToast('Signed out.'))}
       />
 
       {/* Offline indicator */}
@@ -964,7 +789,7 @@ export default function App() {
                 </div>
                 {topPlayers.length === 0 ? (
                   <p className="text-xs text-slate-400 py-2">
-                    Sign in and clear a level to claim the #1 global score.
+                    No leaderboard scores recorded yet.
                   </p>
                 ) : (
                   <div className="space-y-2">
@@ -999,19 +824,11 @@ export default function App() {
         {activeTab === 'levels' && (
           <LevelsView
             progress={progress}
-            isSignedIn={Boolean(user)}
-            guestMaxLevel={GUEST_MAX_LEVEL}
-            onRequireSignIn={() => handleOpenSignIn('gate20')}
             onSelectLevel={(n) => {
               if (n > progress.highestLevel) {
                 showToast(
                   `Level ${n.toLocaleString()} is locked. Complete Level ${progress.highestLevel.toLocaleString()} first.`
                 );
-                return;
-              }
-              if (n > GUEST_MAX_LEVEL && !user) {
-                pendingAdvanceRef.current = n;
-                handleOpenSignIn('gate20');
                 return;
               }
               setIsDailyMode(false);
@@ -1029,16 +846,10 @@ export default function App() {
 
         {activeTab === 'rank' && (
           <LeaderboardView
-            user={user}
             progress={progress}
             isOnline={isOnline}
-            onSignIn={() => handleOpenSignIn('manual')}
             onUpdateDisplayName={(name) => {
-              setProgress((prev) => {
-                const next = { ...prev, displayName: name };
-                queueCloudSync(next);
-                return next;
-              });
+              setProgress((prev) => ({ ...prev, displayName: name }));
               showToast('Display name saved.');
             }}
             onLaunchChallenge={(lvl, targetTimeMs, creatorName) => {
@@ -1046,11 +857,6 @@ export default function App() {
                 showToast(
                   `Level ${lvl.toLocaleString()} is locked. Complete Level ${progress.highestLevel.toLocaleString()} first to race this challenge.`
                 );
-                return;
-              }
-              if (lvl > GUEST_MAX_LEVEL && !user) {
-                pendingAdvanceRef.current = lvl;
-                handleOpenSignIn('gate20');
                 return;
               }
               setChallengeTarget({
@@ -1070,7 +876,6 @@ export default function App() {
 
         {activeTab === 'privacy' && (
           <ComplianceView
-            user={user}
             progress={progress}
             onToggleSound={() =>
               setProgress((p) => ({ ...p, soundEnabled: !p.soundEnabled }))
@@ -1084,13 +889,6 @@ export default function App() {
               setIsDailyMode(false);
               setLevelNum(1);
             }}
-            onDeleteCloudData={async () => {
-              if (!user) return;
-              await deleteCloudUserData(user.uid);
-              const fresh = clearLocalProgress();
-              setProgress(fresh);
-              await signOutUser();
-            }}
           />
         )}
       </main>
@@ -1099,7 +897,7 @@ export default function App() {
       {progress.privacyAcceptedAt === null && activeTab === 'play' && (
         <div className="hidden md:flex fixed bottom-4 left-4 right-4 max-w-2xl mx-auto z-30 items-center justify-between gap-4 rounded-2xl bg-[#181c26]/95 backdrop-blur-md border border-white/10 px-4 py-3 shadow-2xl">
           <p className="text-xs text-slate-300">
-            Zip Rush saves progress locally and uses optional Google sign-in for global rankings.{' '}
+            Zip Rush saves your progress locally on this device — no sign-in required.{' '}
             <button
               type="button"
               onClick={() => setActiveTab('privacy')}
@@ -1111,11 +909,7 @@ export default function App() {
           <button
             type="button"
             onClick={() =>
-              setProgress((p) => {
-                const next = { ...p, privacyAcceptedAt: Date.now() };
-                queueCloudSync(next);
-                return next;
-              })
+              setProgress((p) => ({ ...p, privacyAcceptedAt: Date.now() }))
             }
             className="min-h-[36px] px-4 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
           >
@@ -1136,9 +930,6 @@ export default function App() {
             if (victory.isDaily) {
               setIsDailyMode(false);
               setActiveTab('levels');
-            } else if (!user && victory.levelId >= GUEST_MAX_LEVEL) {
-              pendingAdvanceRef.current = GUEST_MAX_LEVEL + 1;
-              handleOpenSignIn('gate20');
             } else {
               setLevelNum(Math.min(TOTAL_LEVELS, nextId));
             }
@@ -1149,20 +940,6 @@ export default function App() {
           }}
           onShareChallenge={handleShareChallenge}
           onClose={() => setVictory(null)}
-        />
-      )}
-
-      {/* Sign-In Modal (Google + Phone Number OTP) */}
-      {signInModal && (
-        <SignInModal
-          reason={signInModal.reason}
-          onSuccess={(signed) => {
-            setSignInModal(null);
-            showToast(
-              `Signed in as ${signed.displayName ?? signed.phoneNumber ?? 'Player'}.`
-            );
-          }}
-          onClose={() => setSignInModal(null)}
         />
       )}
     </div>

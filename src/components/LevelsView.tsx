@@ -19,9 +19,6 @@ import type { DifficultyTier, PlayerProgress } from '../types/game';
 
 interface LevelsViewProps {
   progress: PlayerProgress;
-  isSignedIn: boolean;
-  guestMaxLevel: number;
-  onRequireSignIn: () => void;
   onSelectLevel: (levelNum: number) => void;
   onSelectDaily: () => void;
 }
@@ -30,9 +27,6 @@ const PAGE_SIZE = 48;
 
 export const LevelsView: React.FC<LevelsViewProps> = ({
   progress,
-  isSignedIn,
-  guestMaxLevel,
-  onRequireSignIn,
   onSelectLevel,
   onSelectDaily,
 }) => {
@@ -88,10 +82,6 @@ export const LevelsView: React.FC<LevelsViewProps> = ({
     const clamped = Math.max(1, Math.min(TOTAL_LEVELS, num));
     if (clamped > progress.highestLevel) {
       showLockNotice(clamped);
-      return;
-    }
-    if (!isSignedIn && clamped > guestMaxLevel) {
-      onRequireSignIn();
       return;
     }
     setLockNotice(null);
@@ -230,9 +220,7 @@ export const LevelsView: React.FC<LevelsViewProps> = ({
         {levelNumbers.map((num) => {
           const rec = progress.completedLevels[String(num)];
           const isCompleted = Boolean(rec) || num < progress.highestLevel;
-          const isProgressLocked = num > progress.highestLevel;
-          const isGuestUnlockedGate = !isSignedIn && num > guestMaxLevel && !isProgressLocked;
-          const isLocked = isProgressLocked;
+          const isLocked = num > progress.highestLevel;
           const isBoss = num > 1 && num % 10 === 0;
           const isHard = num > 1 && !isBoss && num % 5 === 0;
           const isNext = num === progress.highestLevel && !isCompleted;
@@ -241,20 +229,16 @@ export const LevelsView: React.FC<LevelsViewProps> = ({
               key={num}
               type="button"
               onClick={() => {
-                if (isProgressLocked) {
+                if (isLocked) {
                   showLockNotice(num);
-                  return;
-                }
-                if (isGuestUnlockedGate) {
-                  onRequireSignIn();
                   return;
                 }
                 setLockNotice(null);
                 onSelectLevel(num);
               }}
-              aria-disabled={isProgressLocked}
+              aria-disabled={isLocked}
               title={
-                isProgressLocked
+                isLocked
                   ? `Locked · Complete Level ${progress.highestLevel.toLocaleString()} first`
                   : isBoss
                   ? `Boss Level ${num.toLocaleString()}`

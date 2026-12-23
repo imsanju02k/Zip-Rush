@@ -1,21 +1,15 @@
 import React from 'react';
 import {
   Grid3x3,
-  LogIn,
-  LogOut,
   Play,
   ShieldCheck,
   Trophy,
 } from 'lucide-react';
-import type { User } from 'firebase/auth';
 import type { AppTab } from '../types/game';
 
 interface AppHeaderProps {
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
-  user: User | null;
-  onSignIn: () => void;
-  onSignOut: () => void;
 }
 
 const NAV_ITEMS: { id: AppTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
@@ -28,9 +22,6 @@ const NAV_ITEMS: { id: AppTab; label: string; icon: React.ComponentType<{ classN
 export const AppHeader: React.FC<AppHeaderProps> = ({
   activeTab,
   onSelectTab,
-  user,
-  onSignIn,
-  onSignOut,
 }) => {
   return (
     <>
@@ -67,28 +58,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             })}
           </nav>
 
-          {/* Zone 3: Single primary action */}
-          <div className="flex items-center shrink-0">
-            {user ? (
-              <button
-                type="button"
-                onClick={onSignOut}
-                className="inline-flex items-center gap-2 min-h-[36px] px-3.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] text-slate-100 text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Sign out</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onSignIn}
-                className="inline-flex items-center gap-2 min-h-[36px] px-3.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer"
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                <span>Sign in</span>
-              </button>
-            )}
-          </div>
         </div>
       </header>
 
