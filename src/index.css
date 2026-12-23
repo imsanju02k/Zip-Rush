@@ -27,6 +27,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+.touch-board {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
 @keyframes float-callout {
   0% {
     opacity: 0;

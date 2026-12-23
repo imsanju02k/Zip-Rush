@@ -40,12 +40,17 @@ export const ZipBoard: React.FC<ZipBoardProps> = ({
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const draggingRef = useRef(false);
+  const usingTouchRef = useRef(false);
+  const activeTouchIdRef = useRef<number | null>(null);
+  const lastClientPointRef = useRef<{ x: number; y: number } | null>(null);
+  const shakeTimerRef = useRef<number | null>(null);
+  const touchResetTimerRef = useRef<number | null>(null);
   const pathRef = useRef(path);
   pathRef.current = path;
   const startedRef = useRef(false);
 
   const [poppedDotNum, setPoppedDotNum] = useState<number | null>(null);
-  const [shakeKey, setShakeKey] = useState(0);
+  const [isShaking, setIsShaking] = useState(false);
   const [invalidCell, setInvalidCell] = useState<string | null>(null);
   const [callouts, setCallouts] = useState<FloatingCallout[]>([]);
   const [dotChainCount, setDotChainCount] = useState(0);
@@ -64,10 +69,24 @@ export const ZipBoard: React.FC<ZipBoardProps> = ({
     setCallouts([]);
     setPoppedDotNum(null);
     setInvalidCell(null);
+    setIsShaking(false);
     solvedEmittedRef.current = false;
     startedRef.current = false;
     draggingRef.current = false;
+    activeTouchIdRef.current = null;
+    lastClientPointRef.current = null;
   }, [level.id, level.dailyDate]);
+
+  useEffect(() => {
+    return () => {
+      if (shakeTimerRef.current !== null) {
+        window.clearTimeout(shakeTimerRef.current);
+      }
+      if (touchResetTimerRef.current !== null) {
+        window.clearTimeout(touchResetTimerRef.current);
+      }
+    };
+  }, []);
 
   const wallSet = useMemo(() => buildWallSet(level.walls), [level.walls]);
 
@@ -132,7 +151,16 @@ export const ZipBoard: React.FC<ZipBoardProps> = ({
     (r: number, c: number) => {
       const key = `${r},${c}`;
       setInvalidCell(key);
-      setShakeKey((k) => k + 1);
+      // Toggle shake class WITHOUT remounting the SVG (so finger drags never cancel!)
+      setIsShaking(false);
+      if (shakeTimerRef.current !== null) {
+        window.clearTimeout(shakeTimerRef.current);
+      }
+      window.requestAnimationFrame(() => setIsShaking(true));
+      shakeTimerRef.current = window.setTimeout(() => {
+        setIsShaking(false);
+        shakeTimerRef.current = null;
+      }, 240);
       if (soundEnabled) soundEngine.playBump();
       triggerHaptic(hapticsEnabled, [18, 24, 18]);
       window.setTimeout(() => {
@@ -363,41 +391,194 @@ export const ZipBoard: React.FC<ZipBoardProps> = ({
   );
 
   const getCellFromClientPoint = useCallback(
-    (clientX: number, clientY: number): GridCoord | null => {
+    (clientX: number, clientY: number, clampToEdge = false): GridCoord | null => {
       const svg = svgRef.current;
       if (!svg) return null;
       const rect = svg.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return null;
       const x = ((clientX - rect.left) / rect.width) * boardSize;
       const y = ((clientY - rect.top) / rect.height) * boardSize;
-      const c = Math.floor((x - padding) / cellSize);
-      const r = Math.floor((y - padding) / cellSize);
-      if (r < 0 || r >= level.rows || c < 0 || c >= level.cols) return null;
+      let c = Math.floor((x - padding) / cellSize);
+      let r = Math.floor((y - padding) / cellSize);
+      if (clampToEdge) {
+        c = Math.max(0, Math.min(level.cols - 1, c));
+        r = Math.max(0, Math.min(level.rows - 1, r));
+      } else if (r < 0 || r >= level.rows || c < 0 || c >= level.cols) {
+        return null;
+      }
       return { r, c };
     },
     [cellSize, level.rows, level.cols]
   );
 
+  const stepAlongSwipe = useCallback(
+    (clientX: number, clientY: number) => {
+      const svg = svgRef.current;
+      if (!svg) return;
+      const prev = lastClientPointRef.current;
+      lastClientPointRef.current = { x: clientX, y: clientY };
+
+      const rect = svg.getBoundingClientRect();
+      const approxCellPx = Math.max(12, (rect.width / boardSize) * cellSize);
+      const maxStepPx = approxCellPx * 0.35;
+
+      const samples: { x: number; y: number }[] = [];
+      if (prev) {
+        const dx = clientX - prev.x;
+        const dy = clientY - prev.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxStepPx) {
+          const steps = Math.min(24, Math.ceil(dist / maxStepPx));
+          for (let i = 1; i <= steps; i++) {
+            samples.push({
+              x: prev.x + (dx * i) / steps,
+              y: prev.y + (dy * i) / steps,
+            });
+          }
+        } else {
+          samples.push({ x: clientX, y: clientY });
+        }
+      } else {
+        samples.push({ x: clientX, y: clientY });
+      }
+
+      for (const sample of samples) {
+        const cell = getCellFromClientPoint(sample.x, sample.y, true);
+        if (!cell) continue;
+        const head = pathRef.current[pathRef.current.length - 1];
+        if (head && head.r === cell.r && head.c === cell.c) continue;
+        applyStepToCell(cell.r, cell.c, false);
+        if (solvedEmittedRef.current) break;
+      }
+    },
+    [applyStepToCell, cellSize, getCellFromClientPoint]
+  );
+
+  const dragHandlersRef = useRef({
+    getCellFromClientPoint,
+    applyStepToCell,
+    stepAlongSwipe,
+    disabled,
+  });
+  dragHandlersRef.current = {
+    getCellFromClientPoint,
+    applyStepToCell,
+    stepAlongSwipe,
+    disabled,
+  };
+
+  // Native non-passive touch listeners so finger swipes NEVER scroll, zoom, or drop on mobile/in-app browsers
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+
+    const findTouch = (list: TouchList, id: number): Touch | null => {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].identifier === id) return list[i];
+      }
+      return null;
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      const h = dragHandlersRef.current;
+      if (h.disabled || solvedEmittedRef.current) return;
+      const touch = e.changedTouches[0];
+      if (!touch) return;
+      const cell = h.getCellFromClientPoint(touch.clientX, touch.clientY, false);
+      if (!cell) return;
+      if (e.cancelable) e.preventDefault();
+      if (touchResetTimerRef.current !== null) {
+        window.clearTimeout(touchResetTimerRef.current);
+        touchResetTimerRef.current = null;
+      }
+      usingTouchRef.current = true;
+      activeTouchIdRef.current = touch.identifier;
+      draggingRef.current = true;
+      lastClientPointRef.current = { x: touch.clientX, y: touch.clientY };
+      h.applyStepToCell(cell.r, cell.c, true);
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!draggingRef.current || activeTouchIdRef.current === null) return;
+      const h = dragHandlersRef.current;
+      if (h.disabled || solvedEmittedRef.current) return;
+      const touch = findTouch(e.touches, activeTouchIdRef.current);
+      if (!touch) return;
+      if (e.cancelable) e.preventDefault();
+      h.stepAlongSwipe(touch.clientX, touch.clientY);
+    };
+
+    const endTouch = (e: TouchEvent) => {
+      if (activeTouchIdRef.current === null) return;
+      const ended = findTouch(e.changedTouches, activeTouchIdRef.current);
+      if (!ended && e.type !== 'touchcancel') return;
+      draggingRef.current = false;
+      activeTouchIdRef.current = null;
+      lastClientPointRef.current = null;
+      if (touchResetTimerRef.current !== null) {
+        window.clearTimeout(touchResetTimerRef.current);
+      }
+      // Keep usingTouchRef briefly true so synthetic mouse/pointer events don't double-fire
+      touchResetTimerRef.current = window.setTimeout(() => {
+        usingTouchRef.current = false;
+        touchResetTimerRef.current = null;
+      }, 400);
+    };
+
+    svg.addEventListener('touchstart', onTouchStart, { passive: false });
+    svg.addEventListener('touchmove', onTouchMove, { passive: false });
+    svg.addEventListener('touchend', endTouch, { passive: true });
+    svg.addEventListener('touchcancel', endTouch, { passive: true });
+
+    return () => {
+      svg.removeEventListener('touchstart', onTouchStart);
+      svg.removeEventListener('touchmove', onTouchMove);
+      svg.removeEventListener('touchend', endTouch);
+      svg.removeEventListener('touchcancel', endTouch);
+    };
+  }, []);
+
+  // Ensure mouse drags release cleanly even if pointer lifts outside the SVG
+  useEffect(() => {
+    const onWindowUp = () => {
+      if (!usingTouchRef.current) {
+        draggingRef.current = false;
+        lastClientPointRef.current = null;
+      }
+    };
+    window.addEventListener('pointerup', onWindowUp);
+    window.addEventListener('pointercancel', onWindowUp);
+    return () => {
+      window.removeEventListener('pointerup', onWindowUp);
+      window.removeEventListener('pointercancel', onWindowUp);
+    };
+  }, []);
+
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (disabled || solvedEmittedRef.current) return;
-    const cell = getCellFromClientPoint(e.clientX, e.clientY);
+    if (e.pointerType === 'touch' || usingTouchRef.current) return;
+    if (e.button !== 0 || disabled || solvedEmittedRef.current) return;
+    const cell = getCellFromClientPoint(e.clientX, e.clientY, false);
     if (!cell) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // safe fallback if capture unavailable
+    }
     draggingRef.current = true;
+    lastClientPointRef.current = { x: e.clientX, y: e.clientY };
     applyStepToCell(cell.r, cell.c, true);
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === 'touch' || usingTouchRef.current) return;
     if (!draggingRef.current || disabled || solvedEmittedRef.current) return;
-    const cell = getCellFromClientPoint(e.clientX, e.clientY);
-    if (!cell) return;
-    const head = pathRef.current[pathRef.current.length - 1];
-    if (head && head.r === cell.r && head.c === cell.c) return;
-    applyStepToCell(cell.r, cell.c, false);
+    stepAlongSwipe(e.clientX, e.clientY);
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === 'touch') return;
     draggingRef.current = false;
+    lastClientPointRef.current = null;
   };
 
   // Keyboard controls for desktop power players & accessibility
@@ -436,13 +617,13 @@ export const ZipBoard: React.FC<ZipBoardProps> = ({
 
   return (
     <div
-      key={shakeKey}
-      className={`relative w-full max-w-[460px] mx-auto select-none ${
-        shakeKey > 0 ? 'animate-board-shake' : ''
+      className={`relative w-full max-w-[460px] mx-auto select-none touch-board ${
+        isShaking ? 'animate-board-shake' : ''
       }`}
+      onContextMenu={(e) => e.preventDefault()}
     >
       <div
-        className="relative rounded-[22px] bg-[#1a1d24] p-2.5 sm:p-3 shadow-2xl border border-white/[0.06]"
+        className="relative rounded-[22px] bg-[#1a1d24] p-2.5 sm:p-3 shadow-2xl border border-white/[0.06] touch-none"
         style={{
           boxShadow: isComplete
             ? `0 0 42px ${theme.glow}, 0 24px 50px rgba(0,0,0,0.45)`
@@ -452,12 +633,12 @@ export const ZipBoard: React.FC<ZipBoardProps> = ({
         <svg
           ref={svgRef}
           viewBox={`0 0 ${boardSize} ${boardSize}`}
-          className="w-full h-auto block touch-none cursor-pointer"
+          className="w-full h-auto block touch-none touch-board cursor-pointer"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
-          onPointerLeave={handlePointerUp}
+          onDragStart={(e) => e.preventDefault()}
           role="application"
           aria-label={`Zip puzzle grid ${level.rows} by ${level.cols}`}
         >
