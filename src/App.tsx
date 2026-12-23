@@ -4,6 +4,7 @@ import {
   CalendarDays,
   ChevronDown,
   ChevronUp,
+  Crown,
   Flame,
   Lightbulb,
   RotateCcw,
@@ -13,6 +14,7 @@ import {
   Volume2,
   VolumeX,
   WifiOff,
+  Zap,
 } from 'lucide-react';
 import {
   auth,
@@ -20,8 +22,8 @@ import {
   deleteCloudUserData,
   fetchLeaderboard,
   fetchSharedChallenge,
+  isVerifiedAuthUser,
   loadCloudUserProfile,
-  signInWithGoogle,
   signOutUser,
   syncUserAndLeaderboard,
   testConnection,
@@ -31,6 +33,7 @@ import {
   getDailyLevel,
   getLevelByNumber,
   getTodayDateString,
+  getYesterdayDateString,
 } from './game/levelGenerator';
 import { soundEngine, triggerHaptic } from './game/audio';
 import {
@@ -48,6 +51,7 @@ import { LevelsView } from './components/LevelsView';
 import { LeaderboardView } from './components/LeaderboardView';
 import { ComplianceView } from './components/ComplianceView';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { SignInModal } from './components/SignInModal';
 import type {
   AppTab,
   GridCoord,
@@ -64,6 +68,8 @@ interface ChallengeTarget {
   creatorName: string;
 }
 
+const GUEST_MAX_LEVEL = 20;
+
 const WIN_LABELS = [
   'Crisp Solve',
   'Smooth Flow',
@@ -71,6 +77,13 @@ const WIN_LABELS = [
   'Unstoppable!',
   'Zip Master!',
 ];
+
+function getActiveDailyStreak(streakCount: number, lastStreakDate: string | null): number {
+  if (!lastStreakDate || streakCount <= 0) return 0;
+  const today = getTodayDateString();
+  const yesterday = getYesterdayDateString();
+  return lastStreakDate === today || lastStreakDate === yesterday ? streakCount : 0;
+}
 
 export default function App() {
   const isOnline = useOnlineStatus();
@@ -83,6 +96,10 @@ export default function App() {
 
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [signInModal, setSignInModal] = useState<{ reason: 'gate20' | 'manual' } | null>(null);
+  const signInModalRef = useRef(signInModal);
+  signInModalRef.current = signInModal;
+  const pendingAdvanceRef = useRef<number | null>(null);
 
   const [isDailyMode, setIsDailyMode] = useState(false);
   const [levelNum, setLevelNum] = useState<number>(() => {
@@ -160,29 +177,83 @@ export default function App() {
       if (nextUser) {
         try {
           const cloud = await loadCloudUserProfile(nextUser.uid);
+          const localSnap = progressRef.current;
+          const fallbackName =
+            nextUser.displayName?.slice(0, 32) ||
+            (localSnap.displayName !== 'Player'
+              ? localSnap.displayName
+              : nextUser.phoneNumber
+              ? `Player ${nextUser.phoneNumber.slice(-4)}`
+              : 'Player');
+
           if (cloud) {
-            setProgress((prev) => ({
-              ...prev,
-              displayName:
-                cloud.displayName ||
-                nextUser.displayName?.slice(0, 32) ||
-                prev.displayName,
-              avatarColor: cloud.avatarColor ?? prev.avatarColor,
-              currentLevel: Math.max(prev.currentLevel, cloud.currentLevel ?? 1),
-              highestLevel: Math.max(prev.highestLevel, cloud.highestLevel ?? 1),
-              totalScore: Math.max(prev.totalScore, cloud.totalScore ?? 0),
-              totalStars: Math.max(prev.totalStars, cloud.totalStars ?? 0),
-              streakCount: Math.max(prev.streakCount, cloud.streakCount ?? 0),
-              bestStreak: Math.max(prev.bestStreak, cloud.bestStreak ?? 0),
-              selectedTheme: cloud.selectedTheme ?? prev.selectedTheme,
-            }));
-          } else if (nextUser.displayName) {
-            const name = nextUser.displayName.slice(0, 32);
-            setProgress((prev) => {
-              const next = { ...prev, displayName: name };
+            const mergedCurrent = Math.max(
+              1,
+              Math.min(TOTAL_LEVELS, Math.max(localSnap.currentLevel, cloud.currentLevel ?? 1))
+            );
+            const mergedHighest = Math.max(
+              mergedCurrent,
+              Math.min(TOTAL_LEVELS, Math.max(localSnap.highestLevel, cloud.highestLevel ?? 1))
+            );
+            const merged: PlayerProgress = {
+              ...localSnap,
+              displayName: cloud.displayName || fallbackName,
+              avatarColor: cloud.avatarColor ?? localSnap.avatarColor,
+              currentLevel: mergedCurrent,
+              highestLevel: mergedHighest,
+              totalScore: Math.max(localSnap.totalScore, cloud.totalScore ?? 0),
+              totalStars: Math.max(localSnap.totalStars, cloud.totalStars ?? 0),
+              streakCount: Math.max(localSnap.streakCount, cloud.streakCount ?? 0),
+              bestStreak: Math.max(localSnap.bestStreak, cloud.bestStreak ?? 0),
+              selectedTheme: cloud.selectedTheme ?? localSnap.selectedTheme,
+            };
+            setProgress(merged);
+
+            const pendingTarget = pendingAdvanceRef.current;
+            pendingAdvanceRef.current = null;
+            if (pendingTarget && pendingTarget <= mergedHighest) {
+              setIsDailyMode(false);
+              setLevelNum(pendingTarget);
+              setActiveTab('play');
+              showToast(`Unlocked! Continuing from Level ${pendingTarget.toLocaleString()}.`);
+            } else if ((cloud.highestLevel ?? 1) > localSnap.highestLevel || (cloud.currentLevel ?? 1) > localSnap.currentLevel) {
+              const resumeLevel = Math.max(1, Math.min(mergedHighest, mergedCurrent));
+              setIsDailyMode(false);
+              setLevelNum(resumeLevel);
+              showToast(`Welcome back! Continuing from Level ${resumeLevel.toLocaleString()}.`);
+            } else if (
+              signInModalRef.current?.reason === 'gate20' &&
+              mergedHighest > GUEST_MAX_LEVEL
+            ) {
+              setIsDailyMode(false);
+              setLevelNum(GUEST_MAX_LEVEL + 1);
+              setActiveTab('play');
+            }
+
+            const localAhead =
+              localSnap.highestLevel > (cloud.highestLevel ?? 1) ||
+              localSnap.totalScore > (cloud.totalScore ?? 0) ||
+              localSnap.currentLevel > (cloud.currentLevel ?? 1);
+            if (localAhead && isVerifiedAuthUser(nextUser)) {
+              syncUserAndLeaderboard(nextUser.uid, merged).catch(() => {});
+            }
+          } else {
+            const next: PlayerProgress = {
+              ...localSnap,
+              displayName: fallbackName,
+            };
+            setProgress(next);
+            if (isVerifiedAuthUser(nextUser)) {
               syncUserAndLeaderboard(nextUser.uid, next).catch(() => {});
-              return next;
-            });
+            }
+            const pendingTarget = pendingAdvanceRef.current;
+            pendingAdvanceRef.current = null;
+            if (pendingTarget && pendingTarget <= next.highestLevel) {
+              setIsDailyMode(false);
+              setLevelNum(pendingTarget);
+              setActiveTab('play');
+              showToast(`Signed in! Continuing from Level ${pendingTarget.toLocaleString()}.`);
+            }
           }
         } catch (err) {
           console.warn('Cloud profile sync skipped:', err);
@@ -190,7 +261,7 @@ export default function App() {
       }
     });
     return () => unsub();
-  }, []);
+  }, [showToast]);
 
   // Load URL parameters (?level=, ?mode=daily, ?challenge=) with strict sequential unlock guard
   useEffect(() => {
@@ -206,6 +277,11 @@ export default function App() {
             showToast(
               `Level ${ch.levelNumber.toLocaleString()} is locked. Complete Level ${progressRef.current.highestLevel.toLocaleString()} first.`
             );
+            return;
+          }
+          if (ch.levelNumber > GUEST_MAX_LEVEL && !auth.currentUser) {
+            pendingAdvanceRef.current = ch.levelNumber;
+            setSignInModal({ reason: 'gate20' });
             return;
           }
           setChallengeTarget({
@@ -232,6 +308,9 @@ export default function App() {
           showToast(
             `Level ${parsed.toLocaleString()} is locked. Complete Level ${progressRef.current.highestLevel.toLocaleString()} first.`
           );
+        } else if (parsed > GUEST_MAX_LEVEL && !auth.currentUser) {
+          pendingAdvanceRef.current = parsed;
+          setSignInModal({ reason: 'gate20' });
         } else {
           setIsDailyMode(false);
           setLevelNum(parsed);
@@ -250,9 +329,9 @@ export default function App() {
   }, [authReady, isOnline, victory?.levelId]);
 
   const queueCloudSync = useCallback((nextProgress: PlayerProgress) => {
-    const uid = auth.currentUser?.uid;
-    if (!uid || !auth.currentUser?.emailVerified) return;
-    syncUserAndLeaderboard(uid, nextProgress).catch(() => {});
+    const current = auth.currentUser;
+    if (!current || !isVerifiedAuthUser(current)) return;
+    syncUserAndLeaderboard(current.uid, nextProgress).catch(() => {});
   }, []);
 
   const handleFirstMove = useCallback(() => {
@@ -279,42 +358,6 @@ export default function App() {
     triggerHaptic(progress.hapticsEnabled, 10);
   }, [activeLevel, progress.soundEnabled, progress.hapticsEnabled]);
 
-  const handleUseHint = useCallback(() => {
-    if (victory) return;
-    const sol = activeLevel.solution;
-    let matchLen = 0;
-    while (
-      matchLen < path.length &&
-      matchLen < sol.length &&
-      path[matchLen].r === sol[matchLen].r &&
-      path[matchLen].c === sol[matchLen].c
-    ) {
-      matchLen++;
-    }
-
-    const rewindIndex = Math.max(1, matchLen);
-    const previewEnd = Math.min(sol.length, rewindIndex + 4);
-    const guide = sol.slice(rewindIndex - 1, previewEnd);
-
-    if (matchLen < path.length) {
-      setPath(sol.slice(0, rewindIndex));
-      showToast('Rewound to the last valid step — follow the gold trail.');
-    } else {
-      showToast('Follow the golden guide.');
-    }
-
-    setHintSegment(guide);
-    if (progress.soundEnabled) soundEngine.playHint();
-    triggerHaptic(progress.hapticsEnabled, [10, 16, 10]);
-  }, [
-    victory,
-    progress.soundEnabled,
-    progress.hapticsEnabled,
-    activeLevel.solution,
-    path,
-    showToast,
-  ]);
-
   const handleSolve = useCallback(() => {
     setTimerRunning(false);
     const finalMs = Math.max(600, Math.floor(performance.now() - timerStartRef.current));
@@ -326,10 +369,25 @@ export default function App() {
     else if (finalSec <= par * 2.1) stars = 2;
 
     const prev = progressRef.current;
-    const nextStreak = prev.streakCount + 1;
+    const today = getTodayDateString();
+    const yesterday = getYesterdayDateString();
+
+    let nextStreak = prev.streakCount;
+    let streakIncreasedToday = false;
+    if (prev.lastStreakDate === today) {
+      nextStreak = Math.max(1, prev.streakCount);
+    } else if (prev.lastStreakDate === yesterday) {
+      nextStreak = Math.max(1, prev.streakCount) + 1;
+      streakIncreasedToday = true;
+    } else {
+      nextStreak = 1;
+      streakIncreasedToday = true;
+    }
+
+    const challengeBonus = activeLevel.isBoss ? 250 : activeLevel.isHard ? 100 : 0;
     const comboBonus = Math.min(10, nextStreak) * 40;
     const timeBonus = Math.max(0, Math.round((par * 2.2 - finalSec) * 12));
-    const scoreEarned = 200 + stars * 150 + timeBonus + comboBonus;
+    const scoreEarned = 200 + stars * 150 + timeBonus + comboBonus + challengeBonus;
 
     const lvlKey = String(activeLevel.id);
     const existingRec = !activeLevel.isDaily
@@ -352,6 +410,7 @@ export default function App() {
       totalStars: prev.totalStars + starsDelta,
       streakCount: nextStreak,
       bestStreak: Math.max(prev.bestStreak, nextStreak),
+      lastStreakDate: today,
       completedLevels: activeLevel.isDaily
         ? prev.completedLevels
         : {
@@ -379,6 +438,12 @@ export default function App() {
     const label =
       challengeTarget && finalMs < challengeTarget.bestTimeMs
         ? `You beat ${challengeTarget.creatorName}!`
+        : activeLevel.isBoss
+        ? 'Boss Defeated!'
+        : activeLevel.isHard
+        ? 'Hard Challenge Cleared!'
+        : streakIncreasedToday && nextStreak >= 2
+        ? `${nextStreak}-Day Streak!`
         : WIN_LABELS[Math.min(WIN_LABELS.length - 1, nextStreak - 1)] ??
           'Brilliant!';
 
@@ -396,6 +461,70 @@ export default function App() {
       label,
     });
   }, [activeLevel, challengeTarget, queueCloudSync]);
+
+  const handleUseHint = useCallback(() => {
+    if (victory) return;
+    const sol = activeLevel.solution;
+    let matchLen = 0;
+    while (
+      matchLen < path.length &&
+      matchLen < sol.length &&
+      path[matchLen].r === sol[matchLen].r &&
+      path[matchLen].c === sol[matchLen].c
+    ) {
+      matchLen++;
+    }
+
+    const rewindIndex = Math.max(1, matchLen);
+    if (matchLen < path.length) {
+      const rewound = sol.slice(0, rewindIndex);
+      setPath(rewound);
+      setHintSegment(sol.slice(rewindIndex - 1, Math.min(sol.length, rewindIndex + 5)));
+      showToast('Rewound to valid path — follow the gold trail.');
+    } else {
+      const head = path[path.length - 1];
+      const hintAlreadyShowing =
+        hintSegment &&
+        hintSegment.length >= 2 &&
+        head &&
+        hintSegment[0].r === head.r &&
+        hintSegment[0].c === head.c;
+
+      if (hintAlreadyShowing && matchLen < sol.length) {
+        if (!timerRunning) {
+          timerStartRef.current = performance.now() - elapsedMs;
+          setTimerRunning(true);
+        }
+        const stepEnd = Math.min(sol.length, matchLen + 2);
+        const nextPath = sol.slice(0, stepEnd);
+        setPath(nextPath);
+        if (stepEnd >= sol.length) {
+          setHintSegment(null);
+          handleSolve();
+          return;
+        }
+        setHintSegment(sol.slice(stepEnd - 1, Math.min(sol.length, stepEnd + 5)));
+        showToast('Moved forward — tap Hint again or follow the gold trail.');
+      } else {
+        setHintSegment(sol.slice(rewindIndex - 1, Math.min(sol.length, rewindIndex + 5)));
+        showToast('Follow the gold guide — tap Hint again to auto-step.');
+      }
+    }
+
+    if (progress.soundEnabled) soundEngine.playHint();
+    triggerHaptic(progress.hapticsEnabled, [10, 16, 10]);
+  }, [
+    victory,
+    progress.soundEnabled,
+    progress.hapticsEnabled,
+    activeLevel.solution,
+    path,
+    hintSegment,
+    timerRunning,
+    elapsedMs,
+    handleSolve,
+    showToast,
+  ]);
 
   // Keyboard shortcuts for Undo (Z), Reset (R), Hint (H)
   useEffect(() => {
@@ -417,14 +546,13 @@ export default function App() {
   }, [activeTab, victory, handleUndo, handleReset, handleUseHint]);
 
   const handleShareChallenge = useCallback(async (): Promise<string> => {
-    const uid = auth.currentUser?.uid;
     const targetLevel = victory?.isDaily ? 0 : victory?.levelId ?? activeLevel.id;
     const timeToShare = victory?.timeMs ?? Math.max(1000, elapsedMs);
     const starsToShare = victory?.stars ?? 3;
-    if (uid && auth.currentUser?.emailVerified && isOnline) {
+    if (isVerifiedAuthUser(auth.currentUser) && auth.currentUser?.uid && isOnline) {
       try {
         const id = await createSharedChallenge(
-          uid,
+          auth.currentUser.uid,
           progress.displayName,
           targetLevel,
           timeToShare,
@@ -438,10 +566,9 @@ export default function App() {
     return buildChallengeUrl(targetLevel);
   }, [victory, activeLevel.id, elapsedMs, isOnline, progress.displayName]);
 
-  const handleSignIn = useCallback(async () => {
-    const signed = await signInWithGoogle();
-    if (signed) showToast(`Signed in as ${signed.displayName ?? 'Player'}.`);
-  }, [showToast]);
+  const handleOpenSignIn = useCallback((reason: 'gate20' | 'manual' = 'manual') => {
+    setSignInModal({ reason });
+  }, []);
 
   const handleSelectTheme = useCallback(
     (theme: RibbonTheme) => {
@@ -460,6 +587,10 @@ export default function App() {
 
   const todayStr = getTodayDateString();
   const dailyDone = progress.completedDailyDates.includes(todayStr);
+  const activeDailyStreak = getActiveDailyStreak(
+    progress.streakCount,
+    progress.lastStreakDate
+  );
 
   return (
     <div className="min-h-screen bg-[#0d0f15] text-[#f3f5f9] flex flex-col">
@@ -467,7 +598,7 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         user={user}
-        onSignIn={handleSignIn}
+        onSignIn={() => handleOpenSignIn('manual')}
         onSignOut={() => signOutUser().then(() => showToast('Signed out.'))}
       />
 
@@ -475,7 +606,7 @@ export default function App() {
       {!isOnline && (
         <div className="bg-amber-500/15 border-b border-amber-400/25 px-4 py-1.5 text-center text-xs font-medium text-amber-200 flex items-center justify-center gap-2">
           <WifiOff className="w-3.5 h-3.5" />
-          <span>Offline Mode · All 25,000+ puzzles remain playable</span>
+          <span>Offline Mode · All 100,000 puzzles remain playable</span>
         </div>
       )}
 
@@ -494,12 +625,24 @@ export default function App() {
               {/* Compact inline HUD above board */}
               <div className="w-full max-w-[460px] flex items-end justify-between gap-4 mb-3.5">
                 <div className="min-w-0">
-                  <div className="flex items-baseline gap-2.5">
+                  <div className="flex items-baseline gap-2.5 flex-wrap">
                     <h1 className="text-2xl sm:text-3xl font-bold font-display text-white tracking-tight truncate">
                       {activeLevel.isDaily
                         ? 'Daily Puzzle'
                         : `Level ${activeLevel.id.toLocaleString()}`}
                     </h1>
+                    {!activeLevel.isDaily && activeLevel.isBoss && (
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 whitespace-nowrap">
+                        <Crown className="w-3.5 h-3.5" />
+                        Boss
+                      </span>
+                    )}
+                    {!activeLevel.isDaily && activeLevel.isHard && !activeLevel.isBoss && (
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-300 whitespace-nowrap">
+                        <Zap className="w-3.5 h-3.5" />
+                        Hard
+                      </span>
+                    )}
                     <span className="text-xs text-slate-400 whitespace-nowrap">
                       {activeLevel.tier} · {activeLevel.rows}×{activeLevel.cols}
                     </span>
@@ -517,11 +660,18 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Compact streak + mute */}
+                {/* Compact daily streak + mute */}
                 <div className="flex items-center gap-3 shrink-0">
-                  <span className="inline-flex items-center gap-1 text-xs font-mono font-bold tabular-nums text-amber-300">
+                  <span
+                    className="inline-flex items-center gap-1 text-xs font-mono font-bold tabular-nums text-amber-300"
+                    title={
+                      progress.lastStreakDate === todayStr
+                        ? `Daily streak: ${activeDailyStreak} (counted today)`
+                        : 'Solve one level today to build your daily streak'
+                    }
+                  >
                     <Flame className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                    {progress.streakCount}
+                    {activeDailyStreak}
                   </span>
                   <button
                     type="button"
@@ -827,11 +977,19 @@ export default function App() {
         {activeTab === 'levels' && (
           <LevelsView
             progress={progress}
+            isSignedIn={Boolean(user)}
+            guestMaxLevel={GUEST_MAX_LEVEL}
+            onRequireSignIn={() => handleOpenSignIn('gate20')}
             onSelectLevel={(n) => {
               if (n > progress.highestLevel) {
                 showToast(
                   `Level ${n.toLocaleString()} is locked. Complete Level ${progress.highestLevel.toLocaleString()} first.`
                 );
+                return;
+              }
+              if (n > GUEST_MAX_LEVEL && !user) {
+                pendingAdvanceRef.current = n;
+                handleOpenSignIn('gate20');
                 return;
               }
               setIsDailyMode(false);
@@ -852,7 +1010,7 @@ export default function App() {
             user={user}
             progress={progress}
             isOnline={isOnline}
-            onSignIn={handleSignIn}
+            onSignIn={() => handleOpenSignIn('manual')}
             onUpdateDisplayName={(name) => {
               setProgress((prev) => {
                 const next = { ...prev, displayName: name };
@@ -866,6 +1024,11 @@ export default function App() {
                 showToast(
                   `Level ${lvl.toLocaleString()} is locked. Complete Level ${progress.highestLevel.toLocaleString()} first to race this challenge.`
                 );
+                return;
+              }
+              if (lvl > GUEST_MAX_LEVEL && !user) {
+                pendingAdvanceRef.current = lvl;
+                handleOpenSignIn('gate20');
                 return;
               }
               setChallengeTarget({
@@ -946,12 +1109,16 @@ export default function App() {
           theme={activeTheme}
           displayName={progress.displayName}
           onNextLevel={() => {
+            const nextId = victory.levelId + 1;
             setVictory(null);
             if (victory.isDaily) {
               setIsDailyMode(false);
               setActiveTab('levels');
+            } else if (!user && victory.levelId >= GUEST_MAX_LEVEL) {
+              pendingAdvanceRef.current = GUEST_MAX_LEVEL + 1;
+              handleOpenSignIn('gate20');
             } else {
-              setLevelNum((n) => Math.min(TOTAL_LEVELS, n + 1));
+              setLevelNum(Math.min(TOTAL_LEVELS, nextId));
             }
           }}
           onReplay={() => {
@@ -960,6 +1127,20 @@ export default function App() {
           }}
           onShareChallenge={handleShareChallenge}
           onClose={() => setVictory(null)}
+        />
+      )}
+
+      {/* Sign-In Modal (Google + Phone Number OTP) */}
+      {signInModal && (
+        <SignInModal
+          reason={signInModal.reason}
+          onSuccess={(signed) => {
+            setSignInModal(null);
+            showToast(
+              `Signed in as ${signed.displayName ?? signed.phoneNumber ?? 'Player'}.`
+            );
+          }}
+          onClose={() => setSignInModal(null)}
         />
       )}
     </div>

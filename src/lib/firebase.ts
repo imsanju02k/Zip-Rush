@@ -2,8 +2,11 @@ import { initializeApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
+  RecaptchaVerifier,
+  signInWithPhoneNumber,
   signInWithPopup,
   signOut,
+  type ConfirmationResult,
   type User,
 } from 'firebase/auth';
 import {
@@ -104,13 +107,97 @@ export async function testConnection(): Promise<boolean> {
   }
 }
 
-export async function signInWithGoogle(): Promise<User | null> {
+export function isVerifiedAuthUser(u: User | null): boolean {
+  if (!u) return false;
+  return Boolean(u.emailVerified || (u.phoneNumber && u.phoneNumber.length >= 7));
+}
+
+function mapAuthError(error: unknown): string {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: string }).code)
+      : '';
+  switch (code) {
+    case 'auth/unauthorized-domain':
+      return 'This domain is not yet authorized in Firebase Auth. Add it in Firebase Console → Authentication → Settings → Authorized domains.';
+    case 'auth/popup-blocked':
+      return 'Popup was blocked by your browser. Allow popups or sign in using Phone Number.';
+    case 'auth/popup-closed-by-user':
+      return 'Sign-in window was closed before completing.';
+    case 'auth/operation-not-allowed':
+      return 'This sign-in method is not enabled yet in Firebase Console → Authentication → Sign-in method.';
+    case 'auth/invalid-phone-number':
+      return 'Please enter a valid phone number with country code (e.g. +919876543210).';
+    case 'auth/invalid-verification-code':
+      return 'Incorrect verification code. Please check the SMS and try again.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a minute and try again.';
+    default:
+      return error instanceof Error
+        ? error.message
+        : 'Sign-in failed. Please try again.';
+  }
+}
+
+export async function signInWithGoogle(): Promise<{
+  user: User | null;
+  error: string | null;
+}> {
   try {
     const result = await signInWithPopup(auth, googleProvider);
-    return result.user;
+    return { user: result.user, error: null };
   } catch (error) {
-    console.warn('Google sign-in dismissed or failed:', error);
-    return null;
+    console.warn('Google sign-in error:', error);
+    return { user: null, error: mapAuthError(error) };
+  }
+}
+
+let activeRecaptcha: RecaptchaVerifier | null = null;
+
+export function clearRecaptcha(): void {
+  if (activeRecaptcha) {
+    try {
+      activeRecaptcha.clear();
+    } catch {
+      // ignore
+    }
+    activeRecaptcha = null;
+  }
+}
+
+export async function sendPhoneOtp(
+  phoneNumber: string,
+  containerId: string
+): Promise<{ confirmation: ConfirmationResult | null; error: string | null }> {
+  try {
+    clearRecaptcha();
+    activeRecaptcha = new RecaptchaVerifier(auth, containerId, {
+      size: 'invisible',
+    });
+    const confirmation = await signInWithPhoneNumber(
+      auth,
+      phoneNumber.trim(),
+      activeRecaptcha
+    );
+    return { confirmation, error: null };
+  } catch (error) {
+    clearRecaptcha();
+    console.warn('Phone OTP error:', error);
+    return { confirmation: null, error: mapAuthError(error) };
+  }
+}
+
+export async function confirmPhoneOtp(
+  confirmation: ConfirmationResult,
+  code: string
+): Promise<{ user: User | null; error: string | null }> {
+  try {
+    const result = await confirmation.confirm(code.trim());
+    clearRecaptcha();
+    return { user: result.user, error: null };
+  } catch (error) {
+    console.warn('Phone OTP verify error:', error);
+    return { user: null, error: mapAuthError(error) };
   }
 }
 
@@ -197,10 +284,10 @@ export async function syncUserAndLeaderboard(
   const avatarColor = sanitizeHexColor(progress.avatarColor);
   const selectedTheme = sanitizeTheme(progress.selectedTheme);
   const unlockedThemes = sanitizeUnlockedThemes(progress.unlockedThemes);
-  const currentLevel = clampInt(progress.currentLevel, 1, 25000);
-  const highestLevel = clampInt(progress.highestLevel, 1, 25000);
+  const currentLevel = clampInt(progress.currentLevel, 1, 100000);
+  const highestLevel = clampInt(progress.highestLevel, 1, 100000);
   const totalScore = clampInt(progress.totalScore, 0, 100000000);
-  const totalStars = clampInt(progress.totalStars, 0, 75000);
+  const totalStars = clampInt(progress.totalStars, 0, 300000);
   const coins = clampInt(progress.coins, 0, 10000000);
   const hints = clampInt(progress.hints, 0, 10000);
   const streakCount = clampInt(progress.streakCount, 0, 100000);
@@ -337,7 +424,7 @@ export async function createSharedChallenge(
     await setDoc(doc(db, 'sharedChallenges', challengeId), {
       creatorUid: uid,
       creatorName: sanitizeDisplayName(creatorName),
-      levelNumber: clampInt(levelNumber, 0, 25000),
+      levelNumber: clampInt(levelNumber, 0, 100000),
       bestTimeMs: clampInt(bestTimeMs, 100, 3600000),
       stars: clampInt(stars, 1, 3),
       createdAt: serverTimestamp(),

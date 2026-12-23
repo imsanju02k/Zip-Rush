@@ -30,6 +30,8 @@ export interface ZipLevel {
   id: number;
   isDaily?: boolean;
   dailyDate?: string;
+  isHard?: boolean;
+  isBoss?: boolean;
   rows: number;
   cols: number;
   totalCells: number;
@@ -78,6 +80,7 @@ export interface PlayerProgress {
   hapticsEnabled: boolean;
   personalizedAdsConsent: boolean;
   privacyAcceptedAt: number | null;
+  lastStreakDate: string | null;
   chestProgress: number;
   chestsOpened: number;
 }

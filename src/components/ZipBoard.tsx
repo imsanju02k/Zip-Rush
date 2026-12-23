@@ -292,9 +292,17 @@ export const ZipBoard: React.FC<ZipBoardProps> = ({
       const nextPath = [...current, ...candidateSteps];
       pathRef.current = nextPath;
       onPathChange(nextPath);
-      onClearHint();
 
       const lastAdded = candidateSteps[candidateSteps.length - 1];
+      if (hintSegment && hintSegment.length >= 2) {
+        const hintIdx = hintSegment.findIndex(
+          (p) => p.r === lastAdded.r && p.c === lastAdded.c
+        );
+        // Clear hint only when stepping off the hint trail or reaching its end
+        if (hintIdx === -1 || hintIdx >= hintSegment.length - 1) {
+          onClearHint();
+        }
+      }
       const hitWp = waypointMap.get(`${lastAdded.r},${lastAdded.c}`);
       const progressRatio = nextPath.length / Math.max(1, level.totalCells);
 
@@ -338,6 +346,7 @@ export const ZipBoard: React.FC<ZipBoardProps> = ({
       onClearHint,
       onFirstMove,
       canStepTo,
+      hintSegment,
       wallSet,
       waypointMap,
       computeHighestDot,
@@ -486,24 +495,69 @@ export const ZipBoard: React.FC<ZipBoardProps> = ({
             )}
           </g>
 
-          {/* Subtle ambient hint trail */}
-          {hintSegment && hintSegment.length >= 2 && (
-            <polyline
-              points={hintSegment
-                .map((p) => {
-                  const pt = cellCenter(p.r, p.c);
-                  return `${pt.x},${pt.y}`;
-                })
-                .join(' ')}
-              fill="none"
-              stroke="#FDE047"
-              strokeOpacity={0.85}
-              strokeWidth={10}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeDasharray="12 16"
-            />
-          )}
+          {/* Glowing gold hint trail & next-step target ring */}
+          {hintSegment && hintSegment.length >= 2 && (() => {
+            const nextHintCell =
+              hintSegment.find(
+                (p) => !pathIndexMap.has(`${p.r},${p.c}`)
+              ) ?? hintSegment[1];
+            const nextPt = nextHintCell
+              ? cellCenter(nextHintCell.r, nextHintCell.c)
+              : null;
+            return (
+              <g className="pointer-events-none">
+                <polyline
+                  points={hintSegment
+                    .map((p) => {
+                      const pt = cellCenter(p.r, p.c);
+                      return `${pt.x},${pt.y}`;
+                    })
+                    .join(' ')}
+                  fill="none"
+                  stroke="#F59E0B"
+                  strokeOpacity={0.35}
+                  strokeWidth={18}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <polyline
+                  points={hintSegment
+                    .map((p) => {
+                      const pt = cellCenter(p.r, p.c);
+                      return `${pt.x},${pt.y}`;
+                    })
+                    .join(' ')}
+                  fill="none"
+                  stroke="#FDE047"
+                  strokeOpacity={0.95}
+                  strokeWidth={8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeDasharray="10 12"
+                />
+                {nextPt && (
+                  <g>
+                    <circle
+                      cx={nextPt.x}
+                      cy={nextPt.y}
+                      r={cellSize * 0.28}
+                      fill="#FDE047"
+                      fillOpacity={0.18}
+                      stroke="#FDE047"
+                      strokeWidth={4}
+                      className="animate-target-ring"
+                    />
+                    <circle
+                      cx={nextPt.x}
+                      cy={nextPt.y}
+                      r={7}
+                      fill="#FEF08A"
+                    />
+                  </g>
+                )}
+              </g>
+            );
+          })()}
 
           {/* Continuous arc-length gradient ribbon (matches signature look!) */}
           <g>

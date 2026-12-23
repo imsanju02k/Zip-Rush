@@ -22,11 +22,11 @@
         },
         "currentLevel": {
           "type": "integer",
-          "description": "1 to 25000"
+          "description": "1 to 100000"
         },
         "highestLevel": {
           "type": "integer",
-          "description": "1 to 25000"
+          "description": "1 to 100000"
         },
         "totalScore": {
           "type": "integer",
@@ -34,7 +34,7 @@
         },
         "totalStars": {
           "type": "integer",
-          "description": "0 to 75000"
+          "description": "0 to 300000"
         },
         "coins": {
           "type": "integer",
@@ -136,11 +136,11 @@
         },
         "highestLevel": {
           "type": "integer",
-          "description": "1 to 25000"
+          "description": "1 to 100000"
         },
         "totalStars": {
           "type": "integer",
-          "description": "0 to 75000"
+          "description": "0 to 300000"
         },
         "bestStreak": {
           "type": "integer",
@@ -184,7 +184,7 @@
         },
         "levelNumber": {
           "type": "integer",
-          "description": "0 for daily, 1 to 25000 for main progression"
+          "description": "0 for daily, 1 to 100000 for main progression"
         },
         "bestTimeMs": {
           "type": "integer",

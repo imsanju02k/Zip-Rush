@@ -6,7 +6,7 @@ import type {
   ZipLevel,
 } from '../types/game';
 
-export const TOTAL_LEVELS = 25000;
+export const TOTAL_LEVELS = 100000;
 
 export const LEVEL_TIERS: {
   id: DifficultyTier;
@@ -19,49 +19,49 @@ export const LEVEL_TIERS: {
   {
     id: 'Starter',
     label: 'Starter',
-    rangeLabel: '1 – 50',
+    rangeLabel: '1 – 100',
     startLevel: 1,
-    endLevel: 50,
-    gridLabel: '4×4',
+    endLevel: 100,
+    gridLabel: '4×4 – 5×5',
   },
   {
     id: 'Flow',
     label: 'Flow',
-    rangeLabel: '51 – 250',
-    startLevel: 51,
-    endLevel: 250,
-    gridLabel: '5×5',
+    rangeLabel: '101 – 1,000',
+    startLevel: 101,
+    endLevel: 1000,
+    gridLabel: '5×5 – 6×6',
   },
   {
     id: 'Classic',
     label: 'Classic',
-    rangeLabel: '251 – 2,500',
-    startLevel: 251,
-    endLevel: 2500,
+    rangeLabel: '1,001 – 10,000',
+    startLevel: 1001,
+    endLevel: 10000,
     gridLabel: '6×6',
   },
   {
     id: 'Walls',
     label: 'Walls',
-    rangeLabel: '2,501 – 8,000',
-    startLevel: 2501,
-    endLevel: 8000,
+    rangeLabel: '10,001 – 30,000',
+    startLevel: 10001,
+    endLevel: 30000,
     gridLabel: '6×6 + Walls',
   },
   {
     id: 'Expert',
     label: 'Expert',
-    rangeLabel: '8,001 – 18,000',
-    startLevel: 8001,
-    endLevel: 18000,
+    rangeLabel: '30,001 – 65,000',
+    startLevel: 30001,
+    endLevel: 65000,
     gridLabel: '7×7',
   },
   {
     id: 'Master',
     label: 'Master',
-    rangeLabel: '18,001 – 25,000',
-    startLevel: 18001,
-    endLevel: 25000,
+    rangeLabel: '65,001 – 100,000',
+    startLevel: 65001,
+    endLevel: 100000,
     gridLabel: '8×8',
   },
 ];
@@ -275,71 +275,111 @@ function getLevelConfig(levelNumber: number): {
   parSeconds: number;
   baseRewardCoins: number;
   mixSteps: number;
+  isHard: boolean;
+  isBoss: boolean;
 } {
-  if (levelNumber <= 50) {
-    return {
-      size: 4,
-      waypoints: levelNumber <= 10 ? 5 : 4,
+  const isBoss = levelNumber > 1 && levelNumber % 10 === 0;
+  const isHard = !isBoss && levelNumber > 1 && levelNumber % 5 === 0;
+
+  let base: {
+    size: number;
+    waypoints: number;
+    walls: number;
+    tier: DifficultyTier;
+    parSeconds: number;
+    baseRewardCoins: number;
+    mixSteps: number;
+  };
+
+  if (levelNumber <= 100) {
+    base = {
+      size: levelNumber <= 20 ? 4 : 5,
+      waypoints: levelNumber <= 20 ? 5 : 6,
       walls: 0,
       tier: 'Starter',
-      parSeconds: 18,
+      parSeconds: levelNumber <= 20 ? 20 : 30,
       baseRewardCoins: 25,
-      mixSteps: 90 + (levelNumber % 40),
+      mixSteps: 95 + (levelNumber % 45),
     };
-  }
-  if (levelNumber <= 250) {
-    return {
-      size: 5,
-      waypoints: levelNumber <= 120 ? 7 : 6,
-      walls: levelNumber > 160 ? 2 : 0,
+  } else if (levelNumber <= 1000) {
+    base = {
+      size: levelNumber <= 400 ? 5 : 6,
+      waypoints: levelNumber <= 400 ? 6 : 8,
+      walls: levelNumber > 600 ? 2 : 0,
       tier: 'Flow',
-      parSeconds: 32,
+      parSeconds: 36,
       baseRewardCoins: 35,
-      mixSteps: 140 + (levelNumber % 60),
+      mixSteps: 150 + (levelNumber % 60),
     };
-  }
-  if (levelNumber <= 2500) {
-    return {
+  } else if (levelNumber <= 10000) {
+    base = {
       size: 6,
-      waypoints: Math.max(7, 10 - Math.floor(((levelNumber - 251) % 600) / 200)),
-      walls: 0,
+      waypoints: Math.max(7, 9 - Math.floor((levelNumber % 900) / 300)),
+      walls: levelNumber > 4000 ? 2 : 0,
       tier: 'Classic',
       parSeconds: 48,
       baseRewardCoins: 45,
       mixSteps: 210 + (levelNumber % 80),
     };
-  }
-  if (levelNumber <= 8000) {
-    return {
+  } else if (levelNumber <= 30000) {
+    base = {
       size: 6,
       waypoints: 8 + (levelNumber % 3),
       walls: 3 + (levelNumber % 4),
       tier: 'Walls',
-      parSeconds: 56,
+      parSeconds: 58,
       baseRewardCoins: 55,
       mixSteps: 240 + (levelNumber % 80),
     };
-  }
-  if (levelNumber <= 18000) {
-    return {
+  } else if (levelNumber <= 65000) {
+    base = {
       size: 7,
       waypoints: 9 + (levelNumber % 4),
-      walls: levelNumber > 12000 ? 4 + (levelNumber % 4) : 2 + (levelNumber % 3),
+      walls: levelNumber > 45000 ? 4 + (levelNumber % 4) : 2 + (levelNumber % 3),
       tier: 'Expert',
-      parSeconds: 78,
+      parSeconds: 82,
       baseRewardCoins: 70,
       mixSteps: 320 + (levelNumber % 90),
     };
+  } else {
+    base = {
+      size: 8,
+      waypoints: 10 + (levelNumber % 5),
+      walls: 5 + (levelNumber % 6),
+      tier: 'Master',
+      parSeconds: 115,
+      baseRewardCoins: 95,
+      mixSteps: 420 + (levelNumber % 100),
+    };
   }
-  return {
-    size: 8,
-    waypoints: 11 + (levelNumber % 5),
-    walls: 5 + (levelNumber % 6),
-    tier: 'Master',
-    parSeconds: 110,
-    baseRewardCoins: 95,
-    mixSteps: 420 + (levelNumber % 100),
-  };
+
+  // Inject exciting Hard / Boss spikes in between regular levels!
+  if (isBoss) {
+    return {
+      ...base,
+      size: Math.min(8, base.size + 1),
+      waypoints: Math.max(6, base.waypoints - 1),
+      walls: Math.min(10, base.walls + 3),
+      parSeconds: base.parSeconds + 26,
+      mixSteps: base.mixSteps + 120,
+      isHard: true,
+      isBoss: true,
+    };
+  }
+  if (isHard) {
+    return {
+      ...base,
+      size: Math.min(8, base.size + (levelNumber <= 100 ? 1 : 0)),
+      waypoints: Math.max(5, base.waypoints - 1),
+      walls: Math.min(9, base.walls + 2),
+      parSeconds: base.parSeconds + 14,
+      mixSteps: base.mixSteps + 70,
+      isHard: true,
+      isBoss: false,
+    };
+  }
+
+  return { ...base, isHard: false, isBoss: false };
 }
 
 // Handcrafted iconic Level 1 matching the exact spirit of the reference screenshot (6x6 style but fast 4x4 onboarding, plus Classic Daily is 6x6!)
@@ -419,6 +459,8 @@ export function getLevelByNumber(rawNumber: number): ZipLevel {
     tier: cfg.tier,
     parSeconds: cfg.parSeconds,
     baseRewardCoins: cfg.baseRewardCoins,
+    isHard: cfg.isHard,
+    isBoss: cfg.isBoss,
   };
 
   if (levelCache.size > 120) {
@@ -431,6 +473,15 @@ export function getLevelByNumber(rawNumber: number): ZipLevel {
 
 export function getTodayDateString(): string {
   const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function getYesterdayDateString(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');

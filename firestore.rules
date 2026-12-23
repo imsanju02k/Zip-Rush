@@ -23,7 +23,10 @@ service cloud.firestore {
     }
 
     function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        (request.auth.token.phone_number is string && request.auth.token.phone_number.size() >= 7)
+      );
     }
 
     function isOwner(userId) {
@@ -103,10 +106,10 @@ service cloud.firestore {
         && data.displayName.size() >= 1
         && data.displayName.size() <= 32
         && isValidHexColor(data.avatarColor)
-        && data.currentLevel is int && data.currentLevel >= 1 && data.currentLevel <= 25000
-        && data.highestLevel is int && data.highestLevel >= 1 && data.highestLevel <= 25000
+        && data.currentLevel is int && data.currentLevel >= 1 && data.currentLevel <= 100000
+        && data.highestLevel is int && data.highestLevel >= 1 && data.highestLevel <= 100000
         && data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 100000000
-        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 75000
+        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 300000
         && data.coins is int && data.coins >= 0 && data.coins <= 10000000
         && data.hints is int && data.hints >= 0 && data.hints <= 10000
         && data.streakCount is int && data.streakCount >= 0 && data.streakCount <= 100000
@@ -155,8 +158,8 @@ service cloud.firestore {
         && data.displayName.size() <= 32
         && isValidHexColor(data.avatarColor)
         && data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 100000000
-        && data.highestLevel is int && data.highestLevel >= 1 && data.highestLevel <= 25000
-        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 75000
+        && data.highestLevel is int && data.highestLevel >= 1 && data.highestLevel <= 100000
+        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 300000
         && data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 100000
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -186,7 +189,7 @@ service cloud.firestore {
         && data.creatorName is string
         && data.creatorName.size() >= 1
         && data.creatorName.size() <= 32
-        && data.levelNumber is int && data.levelNumber >= 0 && data.levelNumber <= 25000
+        && data.levelNumber is int && data.levelNumber >= 0 && data.levelNumber <= 100000
         && data.bestTimeMs is int && data.bestTimeMs >= 100 && data.bestTimeMs <= 3600000
         && data.stars is int && data.stars >= 1 && data.stars <= 3
         && data.createdAt is timestamp;

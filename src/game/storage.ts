@@ -26,6 +26,7 @@ export function createDefaultProgress(): PlayerProgress {
     hapticsEnabled: true,
     personalizedAdsConsent: false,
     privacyAcceptedAt: null,
+    lastStreakDate: null,
     chestProgress: 0,
     chestsOpened: 0,
   };
