@@ -34,10 +34,10 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
     <div className="max-w-4xl mx-auto px-4 py-6 pb-28 md:pb-10 space-y-6">
       <div>
         <h1 className="text-2xl sm:text-3xl font-bold font-display text-white">
-          Settings, Privacy & Store Readiness
+          Settings & Privacy
         </h1>
         <p className="mt-1 text-sm text-slate-400">
-          Manage audio, privacy details, local progress reset, and Google Play / App Store compliance documentation.
+          Manage sound, haptics, offline installation, and how Zip Rush handles your data.
         </p>
       </div>
 
@@ -103,48 +103,46 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
               {progress.hapticsEnabled ? 'On' : 'Off'}
             </button>
           </div>
-
         </div>
       </section>
 
-      {/* Data Safety & Privacy Policy */}
+      {/* Privacy Policy */}
       <section className="rounded-2xl bg-[#171b24] border border-white/10 p-5 space-y-3 text-sm text-slate-300 leading-relaxed">
         <h2 className="text-lg font-bold font-display text-white">
-          Privacy Policy & Data Safety
+          Privacy Policy
         </h2>
         <p>
-          <strong>Data Collected:</strong> No sign-in is required. Zip Rush stores all level progress, stars, daily streaks, and preferences locally on your device.
+          <strong>No Sign-In Required:</strong> Zip Rush requires no account, login, email address, or phone number. You can play all 100,000 levels immediately with sequential progression.
         </p>
         <p>
-          <strong>Public Leaderboard Visibility:</strong> Global leaderboard entries display only public player nicknames, scores, highest level, star count, and best streak. No email addresses or personal details are collected.
+          <strong>Local Device Storage:</strong> Your current level, unlocked progress, stars, daily streak (counted once per day), display nickname, ribbon style, and sound/haptic preferences are stored locally in your browser on this device.
         </p>
         <p>
-          <strong>Ads & Purchases:</strong> Zip Rush currently ships ad-free with no in-app purchases, coins, or rewarded video popups.
+          <strong>Offline Ready:</strong> Puzzles are generated locally on your device so you can play anytime, even offline.
         </p>
         <p>
-          <strong>Terms & Age Suitability:</strong> Zip Rush contains zero gambling, user chat, or unmoderated user media. Suitable for general puzzle audiences (Everyone / 4+).
+          <strong>Challenge Links & Rankings:</strong> The Rank tab displays read-only public scores and lets you open shared challenge links. Sharing a level link only includes the level number.
+        </p>
+        <p>
+          <strong>Ads & Purchases:</strong> Zip Rush is completely ad-free with no in-app purchases, coins, rewards, or tracking cookies.
+        </p>
+        <p>
+          <strong>Controls & Accessibility:</strong> Play with smooth finger swipe on phones and tablets, mouse hold-and-drag on desktop, or keyboard arrows/WASD (Z to undo, R to reset, H for hint).
+        </p>
+        <p>
+          <strong>Age Suitability:</strong> Contains no chat, gambling, or user-generated media. Suitable for all ages (Everyone / 4+).
         </p>
       </section>
 
-      {/* Native Store Release Checklist */}
-      <section className="rounded-2xl bg-[#171b24] border border-white/10 p-5 space-y-3">
-        <h2 className="text-lg font-bold font-display text-white">
-          Play Store & App Store Launch Checklist
-        </h2>
-        <ul className="space-y-2 text-sm text-slate-300">
-          <li>1. Export this repo to GitHub and wrap with Capacitor or Android Trusted Web Activity (Bubblewrap) for APK/AAB and Xcode IPA builds.</li>
-          <li>2. Host this Privacy Policy page on a public HTTPS URL for Play Console and App Store Connect.</li>
-          <li>3. If you decide to add ads later, Google Play does not add them automatically—you would integrate an SDK such as Google AdMob and declare it in your store Data Safety form.</li>
-          <li>4. Review and audit the included Firestore security rules before wide public rollout.</li>
-        </ul>
-      </section>
-
-      {/* Data Deletion Controls (mandatory for Google Play & App Store!) */}
-      <section className="rounded-2xl bg-[#171b24] border border-rose-500/25 p-5 space-y-4">
+      {/* Local Data Controls */}
+      <section className="rounded-2xl bg-[#171b24] border border-rose-500/25 p-5 space-y-3">
         <div className="flex items-center gap-2 text-rose-300">
           <Trash2 className="w-5 h-5" />
-          <h2 className="text-lg font-bold font-display">Account & Data Controls</h2>
+          <h2 className="text-lg font-bold font-display">Data Controls</h2>
         </div>
+        <p className="text-xs text-slate-400">
+          Resetting clears your saved level progress, stars, daily streak, and preferences on this device.
+        </p>
 
         <div className="flex flex-wrap gap-3">
           {!confirmReset ? (
